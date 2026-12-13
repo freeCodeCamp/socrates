@@ -180,7 +180,7 @@ jobs:
 
       - name: Install sentry-cli
         if: env.SENTRY_AUTH_TOKEN != ''
-        run: npm install -g @sentry/cli@3.8.2
+        run: npm install -g @sentry/cli@3.8.3
 
       - name: Sentry — deploy marker
         if: env.SENTRY_AUTH_TOKEN != ''
