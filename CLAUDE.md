@@ -15,7 +15,7 @@ Socrates is freeCodeCamp's hint API. Takes a camper's code, challenge descriptio
 
 `apiKeyAuthHook` (route `onRequest`) -> `rateLimiterHook` (plugin `preHandler`) -> `normalizeHintRequest` -> `buildPrompt` -> `generateFromGroq` -> `formatHintOutput` -> response.
 
-Non-obvious: `apiKeyAuthHook` is an `onRequest` hook registered inside `hintRoutes`; `rateLimiterHook` is a `preHandler` hook on the parent plugin that encapsulates it. Fastify runs every `onRequest` hook before any `preHandler`, so auth fires **before** the rate limiter — an unauthenticated request gets 401/403 and does NOT consume the bucket. Encapsulation keeps both hooks scoped to `/hint`. (`rateLimiterHook` = `instance.addHook` in `src/index.ts:141`; `apiKeyAuthHook` = `fastify.addHook('onRequest', …)` in `src/routes/hint.ts:13`.)
+Non-obvious: `apiKeyAuthHook` is an `onRequest` hook registered inside `hintRoutes`; `rateLimiterHook` is a `preHandler` hook on the parent plugin that encapsulates it. Fastify runs every `onRequest` hook before any `preHandler`, so auth fires **before** the rate limiter — an unauthenticated request gets 401/403 and does NOT consume the bucket. Encapsulation keeps both hooks scoped to `/hint`. (`rateLimiterHook` = `instance.addHook` in `src/index.ts`; `apiKeyAuthHook` = `fastify.addHook('onRequest', …)` in `src/routes/hint.ts`.)
 
 ## Observability
 
@@ -37,7 +37,7 @@ Non-obvious: `apiKeyAuthHook` is an `onRequest` hook registered inside `hintRout
 
 Operator walkthrough — scripts, release steps, source maps, required secrets — lives in [docs/README.md](./docs/README.md). Non-obvious invariants only here:
 
-- One workflow, `deploy-api.yml` (`CD - Deploy - API`): `workflow_dispatch`, NO environment input. **The branch you dispatch from is the environment** (`setup-jobs` reads `github.ref_name`): `prod-current` → `site_tld=org` + `tgt_env_short=prd`; anything else (`prod-staging`, feature branches) → `site_tld=dev` + `tgt_env_short=stg`. DX: ship staging = dispatch from `prod-staging`; ship prod = fast-forward `prod-staging` → `prod-current`, dispatch from `prod-current`.
+- One workflow, `deploy-api.yml` (`CD - Deploy - API`): `workflow_dispatch`, NO environment input. **The branch you dispatch from is the environment** (`setup-jobs` reads `github.ref_name`): `prod-current` → `site_tld=org` + `tgt_env_short=prd`; any other branch → `site_tld=dev` + `tgt_env_short=stg`. The `stg-socrates` environment gates only the deploy job (`main`, `prod-staging`); a build from another branch still reaches staging through Gantry. See [docs/README.md](./docs/README.md). DX: ship staging = dispatch from `prod-staging`; ship prod = fast-forward `prod-staging` → `prod-current`, dispatch from `prod-current`.
 - Two deliberate vocabularies — DO NOT conflate:
   - **`tgt_env_short` = `stg` / `prd`** → swarm stack name (`<short>-socrates`), Gantry service filter (`name=<stack>_svc-socrates`), GitHub deployment environment, Tailscale CI hostname.
   - **`site_tld` = `dev` / `org`** → DOCR image namespace AND the **Sentry environment** (= app's `SENTRY_ENVIRONMENT` = `DEPLOYMENT_ENV` in the swarm stack). **Sentry environments are `dev`/`org`, never `stg`/`prd`.**
@@ -46,7 +46,7 @@ Operator walkthrough — scripts, release steps, source maps, required secrets �
 
 ## Gotchas
 
-- **`pnpm run build` must copy the Lua script** (`cp -r src/lib/lua dist/lib/lua`). `src/lib/rateLimiter.ts` reads `token_bucket.lua` from disk at startup; dropping the copy silently breaks rate limiting in production.
+- **`pnpm run build` must copy the Lua script** (the `build` script in `package.json` does it). `src/lib/rateLimiter.ts` reads `token_bucket.lua` from disk at startup; dropping the copy silently breaks rate limiting in production.
 - **`formatHintOutput` escapes; it must not parse HTML.** An HTML parser (it used `sanitize-html`) deletes what it does not model — doctypes, comments, attributes — so hints lost text. Only `<code>` stays live, without attributes.
 - **API key auth skipped outside production/staging.** `apiKeyAuthHook` short-circuits for any other `NODE_ENV`.
 - **`POST /hint` skips the Cloudflare managed WAF** (zone `freecodecamp.org`, skip rule `socrates-hint-skip-managed`). Camper code trips body signatures (`<script>`, Log4j `${…}`) and the edge 403'd real hints (API-FASTIFY-5F/-5K). Compensating edge rule `socrates-hint-require-api-key` returns the app's 401 JSON when `x-api-key` is absent. Both rules share one host + path + method predicate — change them together. A `/hint` 403 with no Socrates transaction came from the edge: check Cloudflare firewall events, not app logs. Staging (`freecodecamp.dev`) has no managed WAF.

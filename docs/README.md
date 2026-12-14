@@ -53,15 +53,15 @@ pnpm run generate-api-key
 
 ## Environment variables
 
-| Variable         | Purpose                      | Default     |
-| ---------------- | ---------------------------- | ----------- |
-| `PORT`           | Server port                  | 3001        |
-| `NODE_ENV`       | App environment              | development |
-| `API_KEY`        | Auth key for `/hint`         | --          |
-| `GROQ_API_KEY`   | Groq API key                 | --          |
-| `REDIS_URL`      | Redis connection URL         | --          |
-| `PER_USER_LIMIT` | Requests per user per minute | 10          |
-| `GLOBAL_LIMIT`   | Global requests per minute   | 1000        |
+| Variable         | Purpose                      | Default                  |
+| ---------------- | ---------------------------- | ------------------------ |
+| `PORT`           | Server port                  | 3001                     |
+| `NODE_ENV`       | App environment              | development              |
+| `API_KEY`        | Auth key for `/hint`         | --                       |
+| `GROQ_API_KEY`   | Groq API key                 | --                       |
+| `REDIS_URL`      | Redis connection URL         | `redis://localhost:6379` |
+| `PER_USER_LIMIT` | Requests per user per minute | 10                       |
+| `GLOBAL_LIMIT`   | Global requests per minute   | 1000                     |
 
 See `.env.example` for the full list, including model and circuit-breaker settings.
 
@@ -70,6 +70,8 @@ See `.env.example` for the full list, including model and circuit-breaker settin
 Errors and traces ship to [Sentry](https://sentry.io). Initialization lives in `src/instrument.ts` and must stay the literal first import of `src/index.ts`.
 
 Runtime opt-out: leave `SENTRY_DSN` unset. The SDK skips `init()` entirely; local dev and tests get no Sentry chatter.
+
+If `SENTRY_DSN` is set, also set `SENTRY_ENVIRONMENT` and `SENTRY_TRACES_SAMPLE_RATE`. The app does not start without them.
 
 What ships:
 
@@ -82,7 +84,10 @@ What ships:
 
 ### Smoke test
 
-`GET /debug/sentry` deliberately logs an error and throws a 500 to exercise the full error + log pipeline end to end. Auth-gated (`X-API-Key` outside dev/test); events are tagged `smoke_test=true` so alerts can exclude them. Use it after a deploy to confirm Issues + Logs land on the dashboard:
+`GET /debug/sentry` deliberately logs an error and throws a 500 to exercise the full error + log pipeline end to end. Auth-gated (`X-API-Key` when `NODE_ENV` is `production` or `staging`); events are tagged `smoke_test=true` so alerts can exclude them. Use it after a deploy to confirm Issues + Logs land on the dashboard:
+
+1. Set `DEBUG_SOCRATES=true` in the environment of the app. Without it, the `/debug/*` routes return 404. See [CLAUDE.md](../CLAUDE.md) for the gate.
+2. Run the request:
 
 ```bash
 curl -H "X-API-Key: $API_KEY" https://<host>/debug/sentry
@@ -92,7 +97,7 @@ A `500` is the expected result — that is the test.
 
 ## Releases and source maps (CI)
 
-`deploy-api.yml` is the single CD workflow — one dispatch builds, pushes, and deploys. The target environment is the **branch you dispatch from**: `prod-current` → prd (registry tld `org`), anything else (`prod-staging`, feature branches) → stg (`dev`). No environment dropdown.
+`deploy-api.yml` is the single CD workflow — one dispatch builds, pushes, and deploys. The target environment is the **branch you dispatch from**: `prod-current` → prd (registry tld `org`), any other branch → stg (`dev`). No environment dropdown. The `stg-socrates` environment runs the deploy job only for `main` and `prod-staging`, and `prd-socrates` only for `prod-current`. The build job has no environment: a dispatch from any other branch still pushes `dev/socrates:latest`, and the hourly Gantry update deploys it to staging, because the app services carry `org.freecodecamp.autoupdate=true`.
 
 Release and source maps are one step on the runner, before the Docker build, via `getsentry/action-release` (SHA-pinned). It creates the release, injects debug IDs, uploads maps from `./dist`, associates commits (`set_commits: auto`), and finalizes. `pnpm run build` runs on the runner only to emit the maps:
 
@@ -121,5 +126,19 @@ Set these as repository (or organization) secrets on `freeCodeCamp/socrates`:
 | `SENTRY_PROJECT`    | Sentry project slug for the socrates app                  | build+deploy |
 
 Create the token at `https://sentry.io/settings/account/api/auth-tokens/` (or org-level at `https://sentry.io/settings/<org>/auth-tokens/`). Scope it to the socrates project only.
+
+Set these secrets on the repository:
+
+| Secret                      | Scope      |
+| --------------------------- | ---------- |
+| `DIGITALOCEAN_ACCESS_TOKEN` | repository |
+| `DOCR_NAME`                 | repository |
+
+Set these secrets in each of the `stg-socrates` and `prd-socrates` environments:
+
+- `TS_OAUTH_CLIENT_ID`
+- `TS_OAUTH_SECRET`
+- `WEBHOOK_HOST`
+- `WEBHOOK_SECRET`
 
 All Sentry CI steps are gated on `env.SENTRY_AUTH_TOKEN != ''` — fork PRs and manual dispatches without the secret stay green; release plumbing is simply skipped.
