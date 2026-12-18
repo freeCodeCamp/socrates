@@ -193,7 +193,7 @@ importers:
         version: 9.0.1(supports-color@5.5.0)
       '@fastify/swagger':
         specifier: ^9.8.1
-        version: 9.9.6(supports-color@5.5.0)
+        version: 9.10.0(supports-color@5.5.0)
       '@fastify/swagger-ui':
         specifier: ^6.1.1
         version: 6.1.5
@@ -429,8 +429,8 @@ packages:
   '@fastify/swagger-ui@6.1.5':
     resolution: {integrity: sha512-OZaIUEbuAO6rb7+j80rie/FppKmT0xlLxjBVjCaTuu3JLEnhqKxycTCPkZxH3jiVA8jLDzTrENVaANUQX/y94w==}
 
-  '@fastify/swagger@9.9.6':
-    resolution: {integrity: sha512-VfQHBrB7RzzrrVK6ndXu6mQG4Peh+DW/TNb340r2TiRewsA0ZVwga0J/ubahMfcPgmK1VJ0Wtp7cUFZvMFn77w==}
+  '@fastify/swagger@9.10.0':
+    resolution: {integrity: sha512-29BHpYYAApaxRmdi/yFFmVNihO//RpNl2OkJmkAKsThioo/j4E110DwWDCzje75NlHS/n0YsbnJt7boJfJG4dA==}
 
   '@ioredis/commands@2.4.0':
     resolution: {integrity: sha512-fyu7ZM5RvtsYZ3pz4DFlPqSGB3aoVD9ir0vL6/TLtRo8EMuC7f0Z+qGBskDkUL/gJs5fzelxityZAfNNUCrVrQ==}
@@ -1707,7 +1707,7 @@ snapshots:
       rfdc: 1.4.1
       yaml: 2.9.1
 
-  '@fastify/swagger@9.9.6(supports-color@5.5.0)':
+  '@fastify/swagger@9.10.0(supports-color@5.5.0)':
     dependencies:
       fastify-plugin: 6.0.1
       json-schema-resolver: 3.0.0(supports-color@5.5.0)
