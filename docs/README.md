@@ -136,9 +136,12 @@ Set these secrets on the repository:
 
 Set these secrets in each of the `stg-socrates` and `prd-socrates` environments:
 
-- `TS_OAUTH_CLIENT_ID`
-- `TS_OAUTH_SECRET`
 - `WEBHOOK_HOST`
 - `WEBHOOK_SECRET`
+
+Set these variables in each of the same environments. They come from the Tailscale OIDC trust credential of the environment, with the subject `repo:freeCodeCamp/socrates:environment:<env>` and the tag `tag:ci`:
+
+- `TS_WIF_CLIENT_ID`
+- `TS_WIF_AUDIENCE`
 
 All Sentry CI steps are gated on `env.SENTRY_AUTH_TOKEN != ''` — fork PRs and manual dispatches without the secret stay green; release plumbing is simply skipped.
