@@ -97,7 +97,7 @@ A `500` is the expected result — that is the test.
 
 ## Releases and source maps (CI)
 
-`deploy-api.yml` is the single CD workflow — one dispatch builds, pushes, and deploys. The target environment is the **branch you dispatch from**: `prod-current` → prd (registry tld `org`), any other branch → stg (`dev`). No environment dropdown. The `stg-socrates` environment runs the deploy job only for `main` and `prod-staging`, and `prd-socrates` only for `prod-current`. The build job has no environment: a dispatch from any other branch still pushes `dev/socrates:latest`, and the hourly Gantry update deploys it to staging, because the app services carry `org.freecodecamp.autoupdate=true`.
+`deploy-api.yml` is the single CD workflow — one dispatch builds, pushes, and deploys. The target environment is the **branch you dispatch from**: `prod-current` → prd (registry tld `org`), any other branch → stg (`dev`). No environment dropdown. The `stg-socrates` environment runs the deploy job only for `main` and `prod-staging`, and `prd-socrates` only for `prod-current`. The build job has no environment and pushes only the versioned tag. The deploy job moves `latest` to that image, so a build reaches `latest` only when its environment lets the deploy job run.
 
 Release and source maps are one step on the runner, before the Docker build, via `getsentry/action-release` (SHA-pinned). It creates the release, injects debug IDs, uploads maps from `./dist`, associates commits (`set_commits: auto`), and finalizes. `pnpm run build` runs on the runner only to emit the maps:
 

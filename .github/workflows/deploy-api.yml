@@ -47,6 +47,7 @@ jobs:
       SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
     outputs:
       tagname: ${{ steps.tagname.outputs.tagname }}
+      digest: ${{ steps.push.outputs.digest }}
 
     steps:
       - name: Checkout Source Files
@@ -105,6 +106,7 @@ jobs:
         run: doctl registry login --expiry-seconds 1200
 
       - name: Build & Push Image
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -114,7 +116,6 @@ jobs:
             BUILD_VERSION=${{ env.tagname }}
           tags: |
             registry.digitalocean.com/${{ secrets.DOCR_NAME }}/${{ needs.setup-jobs.outputs.site_tld }}/socrates:${{ env.tagname }}
-            registry.digitalocean.com/${{ secrets.DOCR_NAME }}/${{ needs.setup-jobs.outputs.site_tld }}/socrates:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -160,21 +161,42 @@ jobs:
             exit 1
           fi
 
+      - name: Install doctl
+        uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2.5.2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Log in to DigitalOcean Container Registry with short-lived credentials
+        run: doctl registry login --expiry-seconds 120
+
+      - name: Point latest at the approved image
+        env:
+          IMAGE: registry.digitalocean.com/${{ secrets.DOCR_NAME }}/${{ needs.setup-jobs.outputs.site_tld }}/socrates
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+
       - name: Trigger Gantry via Webhook
         env:
           WEBHOOK_HOST: ${{ secrets.WEBHOOK_HOST }}
           WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
-          STACK_NAME: ${{ needs.setup-jobs.outputs.tgt_env_short }}-socrates
+          TGT_ENV_SHORT: ${{ needs.setup-jobs.outputs.tgt_env_short }}
         run: |
           if [[ -z "$WEBHOOK_HOST" ]]; then
             echo "::error::WEBHOOK_HOST is not set"
             exit 1
           fi
+          if [[ "$TGT_ENV_SHORT" == "prd" ]]; then
+            hook=run-gantry
+            body='{"GANTRY_SERVICES_FILTERS":"name=prd-socrates_svc-socrates"}'
+          else
+            hook=run-gantry-stg
+            body='{}'
+          fi
           echo "Triggering Gantry..."
-          if ! curl --fail-with-body -sS --max-time 360 -X POST "https://${WEBHOOK_HOST}/hooks/run-gantry" \
+          if ! curl --fail-with-body -sS --max-time 360 -X POST "https://${WEBHOOK_HOST}/hooks/${hook}" \
             -H "Content-Type: application/json" \
             -H "X-Webhook-Secret: $WEBHOOK_SECRET" \
-            -d "{\"GANTRY_SERVICES_FILTERS\":\"name=${STACK_NAME}_svc-socrates\"}"; then
+            -d "$body"; then
             echo "::error::Webhook failed on WEBHOOK_HOST"
             exit 1
           fi
