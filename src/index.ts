@@ -35,6 +35,7 @@ import { validationConfig } from './config/validation';
 import { createRedisClient } from './config/redis';
 import { resolvedModelConfig } from './lib/groqClient';
 import rateLimiterHook from './lib/rateLimiter';
+import { shutdown } from './lib/shutdown';
 import { errorHandler } from './middleware/errorHandler';
 import debugRoutes from './routes/debug';
 import healthRoutes from './routes/health';
@@ -163,22 +164,7 @@ app.setNotFoundHandler(async (_request, reply) => {
 // nodemon or ts-node, which may otherwise kill the process before Fastify
 // sees the signal.
 ['SIGINT', 'SIGTERM'].forEach((signal) => {
-  process.on(signal, async () => {
-    rootLogger.info({ signal }, 'shutting down');
-    try {
-      await app.close();
-      // Flush queued Sentry events before exit. Safe no-op when SENTRY_DSN
-      // is unset (Sentry.init() was skipped). 2s timeout matches the SDK default.
-      await Sentry.close(2000);
-    } catch (err) {
-      rootLogger.error({ err }, 'shutdown error');
-    } finally {
-      // V6: process MUST exit even if the awaits above reject. A hung
-      // shutdown is worse than a noisy one — the orchestrator will SIGKILL
-      // us anyway after the grace period.
-      process.exit(0);
-    }
-  });
+  process.on(signal, () => shutdown(app, signal));
 });
 
 // Sentry's default onUnhandledRejection / onUncaughtException integrations
