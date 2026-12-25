@@ -2,11 +2,13 @@ import type { ApiError } from '../types/api';
 
 export class HttpError extends Error {
   status: number;
+  code?: string;
 
   constructor(status: number, code?: string) {
     super(code ? `HTTP ${status} (${code})` : `HTTP ${status}`);
     this.name = 'HttpError';
     this.status = status;
+    this.code = code;
   }
 }
 

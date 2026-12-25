@@ -49,6 +49,10 @@ function httpError(status: number) {
     );
 }
 
+function groqError(status: number, code: string) {
+  return () => Promise.resolve(new Response(JSON.stringify({ error: { code } }), { status }));
+}
+
 function jsonResponse(data: unknown) {
   return () => Promise.resolve(new Response(JSON.stringify(data)));
 }
@@ -94,6 +98,30 @@ describe('generateFromGroq transient-failure handling', () => {
       status: 502,
       upstreamStatus: 401,
     });
+  });
+
+  it('retries a 400 output_parse_failed and returns the next hint', async () => {
+    fetchMock
+      .mockImplementationOnce(groqError(400, 'output_parse_failed'))
+      .mockImplementationOnce(jsonResponse({ choices: [{ message: { content: 'a hint' } }] }));
+    await expect(call()).resolves.toMatchObject({ hint: 'a hint' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('throws ModelUnavailableError when all retries fail on output_parse_failed', async () => {
+    fetchMock.mockImplementation(groqError(400, 'output_parse_failed'));
+    await expect(call()).rejects.toBeInstanceOf(ModelUnavailableError);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(silentLogger.error).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a 400 with another code as GroqApiError without a retry', async () => {
+    fetchMock.mockImplementation(groqError(400, 'invalid_request_error'));
+    const error = await call().catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(GroqApiError);
+    expect(error).toMatchObject({ status: 502, upstreamStatus: 400 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(silentLogger.error).toHaveBeenCalledTimes(1);
   });
 
   it('throws ModelUnavailableError when all retries fail on a 429', async () => {
