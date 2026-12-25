@@ -75,7 +75,7 @@ If `SENTRY_DSN` is set, also set `SENTRY_ENVIRONMENT` and `SENTRY_TRACES_SAMPLE_
 
 What ships:
 
-- **Errors** — Fastify error handler + process-level handlers (SIGINT, SIGTERM, uncaughtException) flush the queue via `Sentry.close(2000)` before exit so no events are dropped on shutdown. Shutdown awaits are wrapped in `try/catch/finally` so `process.exit` always fires even on flush rejection.
+- **Errors** — Fastify error handler + process-level handlers (SIGINT, SIGTERM, uncaughtException) flush the queue via `Sentry.close(2000)` before exit so no events are dropped on shutdown. On SIGINT and SIGTERM, the flush also runs when the app fails to close, and the process exits even when the flush fails.
 - **Traces** — automatic HTTP / Fastify spans, sampled at `SENTRY_TRACES_SAMPLE_RATE`. `/health`, `/health/version` and `/health/ready` are sampled at 0 to avoid burning quota on health checks and LB probes.
 - **Logs** — pino `error` and `fatal` lines are mirrored to Sentry Logs via `Sentry.pinoIntegration`. `warn` and below stay in stdout only.
 - **Runtime metrics** — memory, CPU, event-loop delay, and process uptime are pushed at the SDK default 30 s interval via `nodeRuntimeMetricsIntegration`.
