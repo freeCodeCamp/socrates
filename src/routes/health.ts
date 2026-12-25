@@ -1,13 +1,32 @@
 import type { FastifyInstance } from 'fastify';
-import { BUILD_VERSION, ENABLE_EXTENDED_HEALTH, GROQ_API_KEY } from '../config/env';
+import { BUILD_VERSION } from '../config/env';
+
+const READY_PING_TIMEOUT_MS = 1000;
+
+async function redisReady(redis: FastifyInstance['redis']): Promise<boolean> {
+  if (redis.status !== 'ready') return false;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      redis.ping(),
+      new Promise((_resolve, reject) => {
+        timer = setTimeout(reject, READY_PING_TIMEOUT_MS);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function healthRoutes(fastify: FastifyInstance) {
   fastify.get(
     '/health',
     {
       schema: {
-        description:
-          'Returns the health status of the API. When ENABLE_EXTENDED_HEALTH is true, includes dependency checks for Redis and Groq API.',
+        description: 'Returns the health status of the API process. Does not check dependencies.',
         tags: ['Health'],
         response: {
           200: {
@@ -18,38 +37,40 @@ async function healthRoutes(fastify: FastifyInstance) {
       },
     },
     async (_request, reply) => {
-      if (!ENABLE_EXTENDED_HEALTH) {
-        return reply.send({ status: 'ok', uptime: process.uptime() });
+      return reply.send({ status: 'ok', uptime: process.uptime() });
+    },
+  );
+
+  fastify.get(
+    '/health/ready',
+    {
+      schema: {
+        description: 'Returns whether the API can reach Redis.',
+        tags: ['Health'],
+        response: {
+          200: {
+            description: 'API is ready',
+            type: 'object',
+            properties: {
+              status: { type: 'string' },
+            },
+          },
+          503: {
+            description: 'API is not ready',
+            type: 'object',
+            properties: {
+              status: { type: 'string' },
+              redis: { type: 'string' },
+            },
+          },
+        },
+      },
+    },
+    async (_request, reply) => {
+      if (await redisReady(fastify.redis)) {
+        return reply.send({ status: 'ready' });
       }
-
-      const results = await Promise.all([
-        (async () => {
-          try {
-            await fastify.redis.ping();
-            return { redis: 'ok' };
-          } catch (e: unknown) {
-            return { redis: 'error', error: e instanceof Error ? e.message : String(e) };
-          }
-        })(),
-        (async () => {
-          try {
-            const r = await fetch('https://api.groq.com/openai/v1/models', {
-              headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
-              signal: AbortSignal.timeout(5000),
-            });
-            if (!r.ok) {
-              await r.body?.cancel();
-              throw new Error(`HTTP ${r.status}`);
-            }
-            const body = (await r.json()) as { data?: unknown[] };
-            return { groq: 'ok', models_count: body.data?.length || 0 };
-          } catch (e: unknown) {
-            return { groq: 'error', error: e instanceof Error ? e.message : String(e) };
-          }
-        })(),
-      ]);
-
-      return reply.send({ status: 'ok', uptime: process.uptime(), checks: results });
+      return reply.status(503).send({ status: 'not-ready', redis: 'error' });
     },
   );
 

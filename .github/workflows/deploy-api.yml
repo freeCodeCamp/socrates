@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-api-${{ github.ref_name }}
+  group: deploy-api-${{ github.ref_name == 'prod-current' && 'prd' || 'stg' }}
   cancel-in-progress: false
 
 jobs:
@@ -124,6 +124,7 @@ jobs:
     runs-on: ubuntu-26.04
     needs: [setup-jobs, build]
     permissions:
+      contents: read
       deployments: write
       id-token: write
     env:
@@ -216,3 +217,77 @@ jobs:
           # NOT the stg/prd stack label.
           DEPLOY_ENV: ${{ needs.setup-jobs.outputs.site_tld }}
         run: sentry-cli deploys new -e "$DEPLOY_ENV" -r "$BUILD_VERSION"
+
+      - name: Checkout Source Files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the deployed version
+        env:
+          BASE_URL: https://socrates.freecodecamp.${{ needs.setup-jobs.outputs.site_tld }}
+          EXPECTED_VERSION: ${{ needs.build.outputs.tagname }}
+          VERSION_TIMEOUT_SECONDS: 180
+        run: |
+          deadline=$((SECONDS + VERSION_TIMEOUT_SECONDS))
+          streak=0
+          seen=""
+          while ((streak < 30)); do
+            if ((SECONDS >= deadline)); then
+              echo "::error::Version $EXPECTED_VERSION did not answer 30 times in a row. Last answer: '$seen'"
+              exit 1
+            fi
+            seen=$(curl -sS --max-time 5 "$BASE_URL/health/version" | jq -r '.version // empty') || seen=""
+            if [[ "$seen" == "$EXPECTED_VERSION" ]]; then
+              streak=$((streak + 1))
+            else
+              streak=0
+              sleep 5
+            fi
+          done
+          echo "Version $EXPECTED_VERSION answered 30 times in a row"
+
+      - name: Check readiness
+        env:
+          BASE_URL: https://socrates.freecodecamp.${{ needs.setup-jobs.outputs.site_tld }}
+        run: |
+          for request in $(seq 30); do
+            status=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$BASE_URL/health/ready") || status=000
+            if [[ "$status" != 200 ]]; then
+              echo "::error::/health/ready answered HTTP $status on request $request of 30"
+              exit 1
+            fi
+          done
+          echo "/health/ready answered 200 to 30 requests"
+
+      - name: Check a real hint
+        env:
+          BASE_URL: https://socrates.freecodecamp.${{ needs.setup-jobs.outputs.site_tld }}
+          SOCRATES_API_KEY: ${{ secrets.SOCRATES_API_KEY }}
+        run: |
+          if [[ -z "$SOCRATES_API_KEY" ]]; then
+            echo "::error::SOCRATES_API_KEY is not set in the secrets of this environment"
+            exit 1
+          fi
+          headers=$(mktemp)
+          answer=$(mktemp)
+          for case in scripts/test-cases/01-html-wrong-text.json scripts/test-cases/09-js-missing-declaration.json; do
+            body=$(jq -c '.request | .userId = "deploy-check"' "$case")
+            status=$(curl -sS --max-time 90 -D "$headers" -o "$answer" -w '%{http_code}' \
+              -H "Content-Type: application/json" \
+              -H "X-API-Key: $SOCRATES_API_KEY" \
+              --data "$body" "$BASE_URL/hint") || status=000
+            if [[ "$status" != 200 ]]; then
+              echo "::error::$case: POST /hint answered HTTP $status"
+              exit 1
+            fi
+            if ! grep -qi '^x-model-available: true' "$headers"; then
+              echo "::error::$case: fallback answer, not a real model hint"
+              exit 1
+            fi
+            if ! jq -e '.hint | type == "string" and length > 0' "$answer" > /dev/null; then
+              echo "::error::$case: the hint is empty"
+              exit 1
+            fi
+            echo "$case: real hint received"
+          done

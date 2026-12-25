@@ -51,7 +51,15 @@ The `hint` value may contain limited HTML. Only attribute-free `<code>` elements
 
 ### `GET /health`
 
-Returns service status and uptime. Set `ENABLE_EXTENDED_HEALTH=true` to also check Redis and Groq connectivity.
+Returns service status and uptime. It does not check dependencies, so the container health check uses it.
+
+### `GET /health/ready`
+
+Returns `200` with `{"status":"ready"}` when Redis answers a ping within 1 second. Else it returns `503` with `{"status":"not-ready","redis":"error"}`. It does not check Groq.
+
+### `GET /health/version`
+
+Returns the build version that runs.
 
 ### `GET /api-docs`
 

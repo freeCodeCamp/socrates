@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import * as Sentry from '@sentry/node';
 import type Redis from 'ioredis';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { GLOBAL_LIMIT, PER_USER_LIMIT } from '../config/env';
@@ -19,6 +20,12 @@ function nowMs() {
 // Convert minute rate to tokens/ms and capacity
 function tokensPerMs(limitPerMin: number) {
   return limitPerMin / 60000; // tokens per ms
+}
+
+function countFailOpen() {
+  try {
+    Sentry.metrics.count('socrates.rate_limiter_fail_open', 1);
+  } catch {}
 }
 
 // The LUA script performs atomic token-bucket checks and updates for user and global buckets.
@@ -123,6 +130,7 @@ export function rateLimiterHook(opts: RateLimiterOptions) {
     } catch (err: unknown) {
       request.log.warn({ err }, 'rate limiter error, allowing request through (fail-open)');
       // Allow request through if Redis or logic fails
+      countFailOpen();
     }
   };
 }
