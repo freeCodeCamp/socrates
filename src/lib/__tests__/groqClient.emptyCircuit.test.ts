@@ -59,3 +59,20 @@ describe('generateFromGroq empty-response circuit breaker', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('generateFromGroq output_parse_failed circuit breaker', () => {
+  it('does not open the circuit after exhausted output_parse_failed errors', async () => {
+    vi.resetModules();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'output_parse_failed' } }), { status: 400 }),
+      ),
+    );
+
+    for (let i = 0; i < 3; i++) {
+      await expect(call()).rejects.toThrow('Groq unavailable after exhausting retries');
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});

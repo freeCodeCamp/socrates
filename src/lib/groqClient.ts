@@ -194,7 +194,7 @@ async function makeGroqApiCall(
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
 
-      if (lastError instanceof HttpError && lastError.status < 500 && lastError.status !== 429) {
+      if (isNonRetryable(lastError)) {
         handleNonRetryableError(lastError, logger);
         throw new GroqApiError('Model provider request failed', 502, lastError, lastError.status);
       }
@@ -212,7 +212,11 @@ async function makeGroqApiCall(
 
   // All retries failed - handle circuit breaker
   const finalError = lastError || new Error('Groq generate failed');
-  handleAllRetriesFailed(finalError, cb, logger);
+  if (isModelOutputError(finalError)) {
+    logger.warn({ err: finalError }, 'groq output unparseable after all retries');
+  } else {
+    handleAllRetriesFailed(finalError, cb, logger);
+  }
   throw new ModelUnavailableError('Groq unavailable after exhausting retries');
 }
 
@@ -292,6 +296,16 @@ export async function generateFromGroq(options: GroqRequestOptions): Promise<Gro
     'groq returned empty response after all retries',
   );
   throw new ModelUnavailableError('Groq returned an empty response after all retries');
+}
+
+function isModelOutputError(err: Error): boolean {
+  return err instanceof HttpError && err.status === 400 && err.code === 'output_parse_failed';
+}
+
+function isNonRetryable(err: Error): err is HttpError {
+  return (
+    err instanceof HttpError && err.status < 500 && err.status !== 429 && !isModelOutputError(err)
+  );
 }
 
 function handleNonRetryableError(err: Error, logger: Logger): void {
