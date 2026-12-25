@@ -6,6 +6,7 @@ The operator guide is `docs/README.md`. When a change alters a script, a setting
 - Log a failure that the app recovers from at `warn`. `error` and `fatal` also go to Sentry.
 - Keep `/health/ready` on Redis only: a Groq outage must not mark good servers as bad.
 - Keep the container health check on `/health`. Swarm kills a task that fails it, so a Redis fault would become a restart loop.
+- Keep the `/hint` request body in Sentry traces and errors, and the local variables in errors. It is on purpose: they help to debug a failed hint and to find prompt injection.
 - In Sentry, production is the environment `org` and staging is `dev`. `NODE_ENV` is `production` in both.
 - In the deploy check of `deploy-api.yml`, take the host from the branch and the key from the environment. An input for either could send a key to the wrong host.
 
