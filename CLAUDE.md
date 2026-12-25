@@ -23,7 +23,8 @@ Non-obvious: `apiKeyAuthHook` is an `onRequest` hook registered inside `hintRout
 - Handlers/hooks: `request.log` (child logger, `reqId` auto-bound). Module scope: `rootLogger`. Library code takes the structural `Logger` type from `src/config/logger.ts` instead of importing pino.
 - **Pino argument order is object-first** (opposite of winston): `logger.info({ foo: 1 }, 'msg')`.
 - **Use `{ err }` as the key.** Pino's err serializer only fires on the literal key `err`; `{ error: ... }` silently dumps unserialized.
-- Sentry Logs ships `error` + `fatal` only; warn-level ops signals stay in pino stdout. Sentry traces skip `/health` + `/health/version` (probe quota).
+- Sentry Logs ships `error` + `fatal` only; warn-level ops signals stay in pino stdout. Sentry traces skip `/health`, `/health/version` and `/health/ready` (probe quota).
+- `/health/ready` fails on Redis only: a Groq outage must not mark good servers bad. The container health check stays on `/health`: Swarm kills a task that fails it, so a Redis fault there would become a restart loop.
 - **Graceful shutdown flushes Sentry.** Every exit path must `await Sentry.close(2000)` before `process.exit`. Safe no-op when no `SENTRY_DSN`. (Invariant V4.)
 - **`/hint` body NOT in Sentry** — `sendDefaultPii: false` gates request-body capture (verified 2026-06-30, SOCRATES-API-3: method+URL only, no `request.data`). `beforeSend` body-scrub is dead. Only learner-content path = `includeLocalVariables: true` (stack locals). Capturing the body needs `sendDefaultPii: true` + `maxRequestBodySize`.
 - **`X-API-Key` reaches Sentry but arrives `[Filtered]`** (verified 2026-06-05, SOCRATES-API-2). Protection = Sentry's default server-side Data Scrubbing (SaaS org setting — don't disable "Use Default Scrubbers"); local layer = pino `redact` paths in `src/config/logger.ts`. SDK v11 flips header capture to opt-in.

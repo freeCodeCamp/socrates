@@ -11,7 +11,6 @@ import fastifyRedis from '@fastify/redis';
 import {
   BUILD_VERSION,
   DEBUG_SOCRATES,
-  ENABLE_EXTENDED_HEALTH,
   GLOBAL_LIMIT,
   GROQ_BACKOFF_BASE_MS,
   GROQ_EMPTY_RESPONSE_RETRIES,
@@ -52,6 +51,7 @@ const app = Fastify({
     disableRequestLogging: (req) =>
       req.url === '/health' ||
       req.url === '/health/version' ||
+      req.url === '/health/ready' ||
       req.url.startsWith('/api-docs') ||
       req.url === '/',
   }),
@@ -99,7 +99,6 @@ rootLogger.info(
     },
     circuitBreaker: { failures: MODEL_CB_FAILURES, cooldownMs: MODEL_CB_COOLDOWN_MS },
     rateLimit: { perUserPerMin: PER_USER_LIMIT, globalPerMin: GLOBAL_LIMIT },
-    extendedHealth: ENABLE_EXTENDED_HEALTH,
     debugEndpoints: DEBUG_SOCRATES,
   },
   'boot config',

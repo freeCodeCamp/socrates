@@ -76,9 +76,11 @@ If `SENTRY_DSN` is set, also set `SENTRY_ENVIRONMENT` and `SENTRY_TRACES_SAMPLE_
 What ships:
 
 - **Errors** — Fastify error handler + process-level handlers (SIGINT, SIGTERM, uncaughtException) flush the queue via `Sentry.close(2000)` before exit so no events are dropped on shutdown. Shutdown awaits are wrapped in `try/catch/finally` so `process.exit` always fires even on flush rejection.
-- **Traces** — automatic HTTP / Fastify spans, sampled at `SENTRY_TRACES_SAMPLE_RATE`. `/health` and `/health/version` are sampled at 0 to avoid burning quota on HEALTHCHECK + LB probes.
+- **Traces** — automatic HTTP / Fastify spans, sampled at `SENTRY_TRACES_SAMPLE_RATE`. `/health`, `/health/version` and `/health/ready` are sampled at 0 to avoid burning quota on health checks and LB probes.
 - **Logs** — pino `error` and `fatal` lines are mirrored to Sentry Logs via `Sentry.pinoIntegration`. `warn` and below stay in stdout only.
 - **Runtime metrics** — memory, CPU, event-loop delay, and process uptime are pushed at the SDK default 30 s interval via `nodeRuntimeMetricsIntegration`.
+- **Hint metrics** — `socrates.hint` counts each `POST /hint` that reaches the handler, with `outcome` = `success`, `fallback` or `error`. An invalid input or a prompt that is too long is not counted. A fallback also logs one `warn` line.
+- **Rate limiter metric** — `socrates.rate_limiter_fail_open` counts each request that passes because the rate limiter failed.
 - **Local variables** — captured into stack frames (`includeLocalVariables: true`) for faster crash triage.
 - **Boot log** — at startup the app logs `Sentry initialized` (with `release` + `environment`) or `Sentry disabled (no DSN)`, so a single `docker logs` line confirms whether the SDK is transmitting.
 
