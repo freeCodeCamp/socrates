@@ -38,6 +38,7 @@ if (sentryEnabled) {
     // that belong in the log aggregator, not Sentry.
     enableLogs: true,
     integrations: [
+      Sentry.httpIntegration({ maxIncomingRequestBodySize: 'none' }),
       Sentry.pinoIntegration({
         log: { levels: ['error', 'fatal'] },
       }),
