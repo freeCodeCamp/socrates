@@ -99,7 +99,7 @@ A `500` is the expected result — that is the test.
 
 ## Releases and source maps (CI)
 
-`deploy-api.yml` is the single CD workflow — one dispatch builds, pushes, and deploys. The target environment is the **branch you dispatch from**: `prod-current` → prd (registry tld `org`), any other branch → stg (`dev`). No environment dropdown. The `stg-socrates` environment runs the deploy job only for `main` and `prod-staging`, and `prd-socrates` only for `prod-current`. The build job has no environment and pushes only the versioned tag. The deploy job moves `latest` to that image, so a build reaches `latest` only when its environment lets the deploy job run.
+`deploy-api.yml` is the single CD workflow — one dispatch builds, pushes, and deploys. The target environment is the **branch you dispatch from**: `prod-current` → prd (registry tld `org`), any other branch → stg (`dev`). No environment dropdown. The `stg-socrates` environment runs the deploy job only for `main` and `prod-staging`, and `prd-socrates` only for `prod-current`. The build job has no environment and pushes only the versioned tag. The deploy job moves `latest` to that image, so a build reaches `latest` only when its environment lets the deploy job run. One stg run goes at a time, from any branch: a new run cancels a stg run that still waits its turn.
 
 Release and source maps are one step on the runner, before the Docker build, via `getsentry/action-release` (SHA-pinned). It creates the release, injects debug IDs, uploads maps from `./dist`, associates commits (`set_commits: auto`), and finalizes. `pnpm run build` runs on the runner only to emit the maps:
 
@@ -116,6 +116,16 @@ sentry-cli deploys new -e $DEPLOY_ENV -r $BUILD_VERSION   # DEPLOY_ENV = dev | o
 ```
 
 The Sentry environment is the registry tld (`dev`/`org`), matching the running app's `SENTRY_ENVIRONMENT` — not the `stg`/`prd` stack label.
+
+## Deploy check
+
+After the deploy marker, the deploy job checks the environment that it deployed. It does not run on pull requests.
+
+1. Version: `/health/version` shows the new build on 30 requests in a row, within 3 minutes. This is a backup to the Gantry result.
+2. Readiness: `/health/ready` answers `200` on 30 requests.
+3. Hint: `POST /hint` with the request of test cases `01` and `09` (`userId` = `deploy-check`). Each answer must be `200`, with `X-Model-Available: true` and a non-empty `hint`. A redirect fails the check.
+
+The host comes from the branch: `socrates.freecodecamp.dev` for stg, `socrates.freecodecamp.org` for prd. A red check does not roll back the deploy.
 
 ## Required GitHub Actions secrets
 
@@ -140,6 +150,7 @@ Set these secrets in each of the `stg-socrates` and `prd-socrates` environments:
 
 - `WEBHOOK_HOST`
 - `WEBHOOK_SECRET`
+- `SOCRATES_API_KEY`: the `API_KEY` of the app in that environment. The deploy check uses it. After a change of `API_KEY`, change this secret too. Never set it on the repository or the organization: an environment without its own key would then use that one.
 
 Set these variables in each of the same environments. They come from the Tailscale OIDC trust credential of the environment, with the subject `repo:freeCodeCamp/socrates:environment:<env>` and the tag `tag:ci`:
 
