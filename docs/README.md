@@ -83,12 +83,13 @@ What ships:
 - **Rate limiter metric** — `socrates.rate_limiter_fail_open` counts each request that passes because the rate limiter failed.
 - **Local variables** — captured into stack frames (`includeLocalVariables: true`) for faster crash triage.
 - **Boot log** — at startup the app logs `Sentry initialized` (with `release` + `environment`) or `Sentry disabled (no DSN)`, so a single `docker logs` line confirms whether the SDK is transmitting.
+- **Server-side scrubbing** — keep Sentry's "Use Default Scrubbers" setting on. The app's `beforeSend` filters credential headers on error events only. The setting also covers what `beforeSend` does not see, such as traces.
 
 ### Smoke test
 
 `GET /debug/sentry` deliberately logs an error and throws a 500 to exercise the full error + log pipeline end to end. Auth-gated (`X-API-Key` when `NODE_ENV` is `production` or `staging`); events are tagged `smoke_test=true` so alerts can exclude them. Use it after a deploy to confirm Issues + Logs land on the dashboard:
 
-1. Set `DEBUG_SOCRATES=true` in the environment of the app. Without it, the `/debug/*` routes return 404. See [CLAUDE.md](../CLAUDE.md) for the gate.
+1. Set `DEBUG_SOCRATES=true` in the environment of the app. Without it, the `/debug/*` routes return 404.
 2. Run the request:
 
 ```bash
@@ -100,6 +101,9 @@ A `500` is the expected result — that is the test.
 ## Releases and source maps (CI)
 
 `deploy-api.yml` is the single CD workflow — one dispatch builds, pushes, and deploys. The target environment is the **branch you dispatch from**: `prod-current` → prd (registry tld `org`), any other branch → stg (`dev`). No environment dropdown. The `stg-socrates` environment runs the deploy job only for `main` and `prod-staging`, and `prd-socrates` only for `prod-current`. The build job has no environment and pushes only the versioned tag. The deploy job moves `latest` to that image, so a build reaches `latest` only when its environment lets the deploy job run. One stg run goes at a time, from any branch: a new run cancels a stg run that still waits its turn.
+
+1. To ship stg, dispatch from `prod-staging`.
+2. To ship prd, fast-forward `prod-current` to `prod-staging`, then dispatch from `prod-current`.
 
 Release and source maps are one step on the runner, before the Docker build, via `getsentry/action-release` (SHA-pinned). It creates the release, injects debug IDs, uploads maps from `./dist`, associates commits (`set_commits: auto`), and finalizes. `pnpm run build` runs on the runner only to emit the maps:
 
@@ -157,4 +161,4 @@ Set these variables in each of the same environments. They come from the Tailsca
 - `TS_WIF_CLIENT_ID`
 - `TS_WIF_AUDIENCE`
 
-All Sentry CI steps are gated on `env.SENTRY_AUTH_TOKEN != ''` — fork PRs and manual dispatches without the secret stay green; release plumbing is simply skipped.
+All Sentry CI steps are gated on `env.SENTRY_AUTH_TOKEN != ''` — a manual dispatch without the secret stays green and skips the release steps.
